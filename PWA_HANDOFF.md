@@ -6,17 +6,24 @@
 
 ## 1. Quick Context & Branch Info
 
-- **Repository:** `https://github.com/CorpuzzzZ/Evac_Path.git`
+- **Fork Repository (where `pwa` lives):** `https://github.com/brettjoshbinasbas-ux/Evac_Path.git` (forked from `https://github.com/CorpuzzzZ/Evac_Path.git`)
 - **Branch to use:** `pwa` (branched cleanly off `main` at commit `c217df8`)
 - **Rollback safety:** `main` is completely untouched. To fall back at any time, run `git checkout main`.
 - **IoT safety guarantee:** **Zero files in `lib/` or `test/` were modified.** All ESP32 polling (`lib/services/evac_source.dart`), status parsing (`lib/models/evac_status.dart`), alarm logic (`lib/state/alarm.dart`), Web Audio siren (`lib/services/alarm_sound_web.dart`), and UI (`lib/screens/evac_screen.dart`) are identical to `main`, and all 14 tests in `test/evac_test.dart` pass unchanged.
 
 ### Pull & Switch to the Branch
+**From your existing `Evac_Path` folder:**
 ```bash
-git fetch origin
+git fetch https://github.com/brettjoshbinasbas-ux/Evac_Path.git pwa:pwa
 git checkout pwa
 ```
-*(If `pwa` has not been pushed to `origin` yet, ask the branch author to run `git push -u origin pwa` first.)*
+
+**Or fresh clone directly onto `pwa`:**
+```bash
+git clone -b pwa https://github.com/brettjoshbinasbas-ux/Evac_Path.git
+```
+
+*(Once hardware testing passes, you can open a Pull Request on GitHub from `brettjoshbinasbas-ux/Evac_Path` (`pwa`) -> `CorpuzzzZ/Evac_Path` (`main`).)*
 
 ---
 
