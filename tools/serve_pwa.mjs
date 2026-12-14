@@ -3,6 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -54,6 +55,49 @@ const MIME_TYPES = {
   '.bin': 'application/octet-stream',
   '.txt': 'text/plain; charset=utf-8',
 };
+
+const COMPRESSIBLE_EXTS = new Set([
+  '.html',
+  '.js',
+  '.mjs',
+  '.css',
+  '.json',
+  '.webmanifest',
+  '.wasm',
+  '.svg',
+  '.ttf',
+  '.otf',
+  '.frag',
+  '.txt',
+]);
+
+const compressedCache = new Map();
+
+function pickEncoding(req, ext, size) {
+  if (!COMPRESSIBLE_EXTS.has(ext) || size < 1024) return null;
+  const accept = String(req.headers['accept-encoding'] || '');
+  if (/\bbr\b/i.test(accept)) return 'br';
+  if (/\bgzip\b/i.test(accept)) return 'gzip';
+  return null;
+}
+
+function getCompressed(filePath, mtimeMs, encoding) {
+  const key = `${filePath}:${mtimeMs}:${encoding}`;
+  const hit = compressedCache.get(key);
+  if (hit) return hit;
+
+  const raw = fs.readFileSync(filePath);
+  const buf =
+    encoding === 'br'
+      ? zlib.brotliCompressSync(raw, {
+          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+        })
+      : zlib.gzipSync(raw, { level: 6 });
+
+  if (compressedCache.size > 128) compressedCache.clear();
+  compressedCache.set(key, buf);
+  return buf;
+}
 
 const NO_CACHE_FILES = new Set([
   'index.html',
@@ -146,11 +190,33 @@ const server = http.createServer((req, res) => {
         : MIME_TYPES[ext] || 'application/octet-stream';
     const headers = {
       'Content-Type': contentType,
-      'Content-Length': stat.size,
       'Cache-Control': cacheControlFor(relPosix),
       'X-Content-Type-Options': 'nosniff',
     };
 
+    const encoding = pickEncoding(req, ext, stat.size);
+    if (encoding) {
+      let body;
+      try {
+        body = getCompressed(resolved, stat.mtimeMs, encoding);
+      } catch {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end();
+        return;
+      }
+      headers['Content-Encoding'] = encoding;
+      headers['Vary'] = 'Accept-Encoding';
+      headers['Content-Length'] = body.length;
+      res.writeHead(200, headers);
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      res.end(body);
+      return;
+    }
+
+    headers['Content-Length'] = stat.size;
     res.writeHead(200, headers);
     if (req.method === 'HEAD') {
       res.end();

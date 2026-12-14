@@ -81,24 +81,28 @@
 
   <script>
     (function () {
-      function hideSplash() {
-        var splash = document.getElementById('evac-splash');
-        if (splash) splash.remove();
-      }
+      var swStarted = false;
 
-      window.addEventListener('flutter-first-frame', hideSplash, { once: true });
-
-      if (typeof MutationObserver !== 'undefined') {
-        var observer = new MutationObserver(function () {
-          if (document.querySelector('flt-glass-pane, flutter-view')) {
-            observer.disconnect();
-            hideSplash();
+      function cacheLoadedCanvasKit(worker) {
+        if (!worker || typeof performance === 'undefined' || !performance.getEntriesByType) return;
+        var entries = performance.getEntriesByType('resource') || [];
+        var urls = [];
+        for (var i = 0; i < entries.length; i++) {
+          var name = entries[i] && entries[i].name;
+          if (name && name.indexOf('/canvaskit/') !== -1 && urls.indexOf(name) === -1) {
+            urls.push(name);
           }
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
+        }
+        if (urls.length > 0) {
+          worker.postMessage({ type: 'CACHE_URLS', urls: urls });
+        }
       }
 
-      if ('serviceWorker' in navigator && window.isSecureContext) {
+      function registerServiceWorker() {
+        if (swStarted) return;
+        swStarted = true;
+        if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+
         navigator.serviceWorker.getRegistrations().then(function (regs) {
           var removals = regs.map(function (reg) {
             var scriptUrl = (reg.active && reg.active.scriptURL) ||
@@ -115,9 +119,34 @@
             scope: './',
             updateViaCache: 'none'
           });
+        }).then(function () {
+          return navigator.serviceWorker.ready;
+        }).then(function (reg) {
+          if (reg && reg.active) {
+            cacheLoadedCanvasKit(reg.active);
+            setTimeout(function () { cacheLoadedCanvasKit(reg.active); }, 1500);
+          }
         }).catch(function (err) {
           console.warn('EvacPath service worker registration failed:', err);
         });
+      }
+
+      function hideSplash() {
+        var splash = document.getElementById('evac-splash');
+        if (splash) splash.remove();
+        registerServiceWorker();
+      }
+
+      window.addEventListener('flutter-first-frame', hideSplash, { once: true });
+
+      if (typeof MutationObserver !== 'undefined') {
+        var observer = new MutationObserver(function () {
+          if (document.querySelector('flt-glass-pane, flutter-view')) {
+            observer.disconnect();
+            hideSplash();
+          }
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
       }
     })();
   </script>

@@ -77,8 +77,7 @@ self.addEventListener('install', (event) => {
         if (
           rel === 'sw.js' ||
           rel === 'flutter_service_worker.js' ||
-          rel.startsWith('canvaskit/skwasm') ||
-          rel.startsWith('canvaskit/wimp') ||
+          rel.startsWith('canvaskit/') ||
           rel.startsWith('assets/NOTICES')
         ) {
           continue;
@@ -126,6 +125,33 @@ self.addEventListener('activate', (event) => {
         })
       );
       await self.clients.claim();
+    })()
+  );
+});
+
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (!data || data.type !== 'CACHE_URLS' || !Array.isArray(data.urls)) return;
+  event.waitUntil(
+    (async () => {
+      const cacheName = await getActiveCacheName();
+      if (!cacheName) return;
+      const cache = await caches.open(cacheName);
+      for (const rawUrl of data.urls) {
+        try {
+          const u = new URL(rawUrl, self.location.origin);
+          if (u.origin !== self.location.origin) continue;
+          if (u.pathname === '/status' || u.pathname.endsWith('/status')) continue;
+          const existing = await cache.match(u.href);
+          if (existing) continue;
+          const res = await fetch(u.href);
+          if (res && res.ok) {
+            await cache.put(u.href, res);
+          }
+        } catch (_) {
+          // Ignore individual background cache failures.
+        }
+      }
     })()
   );
 });
