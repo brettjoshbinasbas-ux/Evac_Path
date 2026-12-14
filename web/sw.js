@@ -74,23 +74,35 @@ self.addEventListener('install', (event) => {
       for (const entry of entries) {
         if (!entry || typeof entry.url !== 'string') continue;
         const rel = entry.url.replace(/^\/+/, '');
-        if (rel === 'sw.js' || rel === 'flutter_service_worker.js') continue;
+        if (
+          rel === 'sw.js' ||
+          rel === 'flutter_service_worker.js' ||
+          rel.startsWith('canvaskit/skwasm') ||
+          rel.startsWith('canvaskit/wimp') ||
+          rel.startsWith('assets/NOTICES')
+        ) {
+          continue;
+        }
         const target = './' + rel;
         if (seen.has(target)) continue;
         seen.add(target);
         items.push({ url: target, reload: entry.urlHashed === false });
       }
 
-      await Promise.all(
-        items.map(async (item) => {
-          const req = item.reload ? new Request(item.url, { cache: 'reload' }) : new Request(item.url);
-          const res = await fetch(req);
-          if (!res.ok) {
-            throw new Error(`Failed to precache ${item.url}: ${res.status}`);
-          }
-          await cache.put(item.url, res);
-        })
-      );
+      const BATCH_SIZE = 4;
+      for (let i = 0; i < items.length; i += BATCH_SIZE) {
+        const batch = items.slice(i, i + BATCH_SIZE);
+        await Promise.all(
+          batch.map(async (item) => {
+            const req = item.reload ? new Request(item.url, { cache: 'reload' }) : new Request(item.url);
+            const res = await fetch(req);
+            if (!res.ok) {
+              throw new Error(`Failed to precache ${item.url}: ${res.status}`);
+            }
+            await cache.put(item.url, res);
+          })
+        );
+      }
 
       const meta = await caches.open(META_CACHE);
       await meta.put(META_KEY, new Response(cacheName));

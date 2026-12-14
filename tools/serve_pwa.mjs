@@ -138,9 +138,14 @@ const server = http.createServer((req, res) => {
     }
 
     const ext = path.extname(resolved).toLowerCase();
+    const baseName = path.basename(resolved).toLowerCase();
     const relPosix = path.relative(rootDir, resolved).split(path.sep).join('/');
+    const contentType =
+      baseName === 'manifest.json'
+        ? 'application/manifest+json; charset=utf-8'
+        : MIME_TYPES[ext] || 'application/octet-stream';
     const headers = {
-      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Content-Type': contentType,
       'Content-Length': stat.size,
       'Cache-Control': cacheControlFor(relPosix),
       'X-Content-Type-Options': 'nosniff',

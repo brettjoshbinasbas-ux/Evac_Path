@@ -1,9 +1,9 @@
 {
-    "id": "./",
+    "id": "/",
     "name": "EvacPath",
     "short_name": "EvacPath",
-    "start_url": "./",
-    "scope": "./",
+    "start_url": "/",
+    "scope": "/",
     "display": "standalone",
     "background_color": "#FFF8F2",
     "theme_color": "#FFFFFF",
